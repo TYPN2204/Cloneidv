@@ -4,14 +4,11 @@ using DG.Tweening;
 using System.Collections;
 using System.Collections.Generic;
 
-/// <summary>
-/// Central DeepSeaGameManager: spawn jellies, orchestrate merges, expose tank bounds and CanDrop logic.
-/// </summary>
 public class DeepSeaGameManager : MonoBehaviour
 {
     public static DeepSeaGameManager Instance;
 
-    [Header("Jellyfish Prefabs theo cấp")]
+    [Header("Jellyfish Prefabs")]
     public GameObject[] jellyfishPrefabs;
 
     [Header("UI")]
@@ -19,7 +16,7 @@ public class DeepSeaGameManager : MonoBehaviour
     public Image nextJellyImage;
     public Canvas gameCanvas;
 
-    [Header("Gameplay")]
+    [Header("Gameplay State")]
     public int currentScore = 0;
     public int highScore = 0;
     public int currentJellyfishLevel = 0;
@@ -28,24 +25,30 @@ public class DeepSeaGameManager : MonoBehaviour
     [Header("Core")]
     public AudioManager audioManager;
 
-    [Header("Tank (optional)")]
-    public EdgeCollider2D tankEdgeCollider; // assign in Inspector if available
-    private float tankMinX;
-    private float tankMaxX;
+    [Header("Tank Boundaries")]
+    public EdgeCollider2D tankEdgeCollider;
+    private float tankMinX = -3f;
+    private float tankMaxX = 3f;
+
+    [Header("Bomb Item")]
+    public GameObject bombPrefab;
+    public GameObject darkOverlay;
+    public float bombRadius = 3.0f;
+    public AudioClip bombCountdownClip;
+    public AudioClip bombExplodeClip;
+    public bool IsBombMode { get; private set; } = false;
 
     void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
 
-        audioManager = FindObjectOfType<AudioManager>();
+        if (audioManager == null) audioManager = FindObjectOfType<AudioManager>();
 
-        // Prefer inspector-assigned collider; fallback to find by name
         if (tankEdgeCollider == null)
         {
             GameObject tank = GameObject.Find("JellyfishTankCollider");
-            if (tank != null)
-                tankEdgeCollider = tank.GetComponent<EdgeCollider2D>();
+            if (tank != null) tankEdgeCollider = tank.GetComponent<EdgeCollider2D>();
         }
 
         if (tankEdgeCollider != null)
@@ -53,12 +56,8 @@ public class DeepSeaGameManager : MonoBehaviour
             tankMinX = tankEdgeCollider.bounds.min.x;
             tankMaxX = tankEdgeCollider.bounds.max.x;
         }
-        else
-        {
-            tankMinX = 0f;
-            tankMaxX = 0f;
-            Debug.LogWarning("DeepSeaGameManager: JellyfishTankCollider not assigned/found. Safe spawn/clamp will be approximate.");
-        }
+
+        if (darkOverlay) darkOverlay.SetActive(false);
     }
 
     void Start()
@@ -66,28 +65,192 @@ public class DeepSeaGameManager : MonoBehaviour
         highScore = PlayerPrefs.GetInt("Highscore", 0);
     }
 
+    public void StartGame()
+    {
+        currentScore = 0;
+        UpdateScoreUI();
+        PrepareInitialJellyfish();
+        if (gameCanvas != null) gameCanvas.gameObject.SetActive(true);
+        IsBombMode = false;
+        if (darkOverlay) darkOverlay.SetActive(false);
+    }
+
+    // --- BOMB LOGIC ---
+
+    public void ActivateBombMode()
+    {
+        if (AnyMerging()) return;
+        if (bombPrefab == null) return;
+
+        IsBombMode = !IsBombMode;
+
+        if (darkOverlay)
+        {
+            darkOverlay.SetActive(IsBombMode);
+            if (IsBombMode)
+            {
+                // Đẩy nền tối xuống đáy để Dropper nổi lên trên
+                darkOverlay.transform.SetAsFirstSibling();
+            }
+        }
+    }
+
+    public void SpawnBomb(Vector3 worldPosition)
+    {
+        IsBombMode = false;
+        if (darkOverlay) darkOverlay.SetActive(false);
+
+        GameObject bomb = Instantiate(bombPrefab, worldPosition, Quaternion.identity);
+        
+        // Scale bom nhỏ lại (0.4f) để không quá to
+        bomb.transform.localScale = Vector3.one * 0.4f; 
+
+        StartCoroutine(BombRoutine(bomb));
+    }
+
+    IEnumerator BombRoutine(GameObject bomb)
+    {
+        if (audioManager != null && bombCountdownClip != null)
+            audioManager.GetComponent<AudioSource>().PlayOneShot(bombCountdownClip);
+
+        // Chờ 3 giây
+        yield return new WaitForSeconds(3.0f);
+
+        if (bomb != null)
+        {
+            StartCoroutine(ExplodeSequence(bomb));
+        }
+    }
+
+    IEnumerator ExplodeSequence(GameObject bomb)
+    {
+        Vector3 center = bomb.transform.position;
+        
+        // 1. Bom thu nhỏ dần về 0 (trong 0.2s)
+        bomb.transform.DOScale(Vector3.zero, 0.2f).SetEase(Ease.InBack);
+        
+        if (audioManager != null && bombExplodeClip != null)
+            audioManager.GetComponent<AudioSource>().PlayOneShot(bombExplodeClip);
+        
+        Destroy(bomb, 0.25f);
+
+        // 2. Chờ 0.5 giây sau khi bom bắt đầu thu nhỏ
+        yield return new WaitForSeconds(0.5f);
+
+        // 3. Kích hoạt sứa biến mất
+        TriggerJellyVanish(center);
+    }
+
+    void TriggerJellyVanish(Vector3 center)
+    {
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, bombRadius);
+        foreach (var hit in hits)
+        {
+            if (hit == null) continue;
+            Jellyfish jelly = hit.GetComponent<Jellyfish>();
+            if (jelly == null && hit.transform.parent != null)
+                jelly = hit.transform.parent.GetComponent<Jellyfish>();
+
+            if (jelly != null && !jelly.IsMerging)
+            {
+                jelly.Vanish();
+            }
+        }
+    }
+
+    // --- SPAWN & MERGE ---
+
     void PrepareInitialJellyfish()
     {
         int maxLevel = Mathf.Min(5, jellyfishPrefabs.Length);
         currentJellyfishLevel = Random.Range(0, maxLevel);
         PrepareNextJelly();
-        Debug.Log($"Initial setup: currentJellyfishLevel = {currentJellyfishLevel}, nextJellyfishLevel = {nextJellyfishLevel}");
     }
 
-    public void StartGame()
+    public void PrepareNextJelly()
     {
-        Debug.Log("DeepSeaGameManager.StartGame() called!");
-        currentScore = 0;
-        UpdateScoreUI();
-        PrepareInitialJellyfish();
-        if (gameCanvas != null) gameCanvas.gameObject.SetActive(true);
+        int maxLevel = Mathf.Min(5, jellyfishPrefabs.Length);
+        nextJellyfishLevel = Random.Range(0, maxLevel);
+    }
+
+    public void OnDropJellyfish(Vector3 dropPosition)
+    {
+        SpawnJellyfish(dropPosition, currentJellyfishLevel, false);
+        currentJellyfishLevel = nextJellyfishLevel;
+        PrepareNextJelly();
+    }
+
+    public GameObject SpawnJellyfish(Vector3 worldPosition, int jellyLevel, bool isMergeSpawn = false)
+    {
+        if (jellyLevel < 0 || jellyLevel >= jellyfishPrefabs.Length) return null;
+        GameObject prefab = jellyfishPrefabs[jellyLevel];
+        if (prefab == null) return null;
+
+        // Lấy Scale chuẩn từ Prefab
+        Vector3 targetScale = prefab.transform.localScale;
+
+        GameObject instance = Instantiate(prefab, worldPosition, Quaternion.identity);
+        Jellyfish jelly = instance.GetComponent<Jellyfish>();
+        if (jelly != null) jelly.jellyLevel = jellyLevel;
+
+        if (isMergeSpawn)
+        {
+            // Bắt đầu từ 0 -> Tween lên Scale chuẩn
+            instance.transform.localScale = Vector3.zero;
+
+            Rigidbody2D rb = instance.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.isKinematic = false;
+                rb.velocity = Vector2.zero;
+            }
+
+            // Gọi PlaySpawnAnimation bên Jellyfish với Scale chuẩn
+            if (jelly != null) jelly.PlaySpawnAnimation(targetScale);
+        }
+        else
+        {
+            // Set scale chuẩn ngay lập tức nếu thả thường
+            instance.transform.localScale = targetScale;
+            ClampPositionInsideTank(instance);
+        }
+
+        return instance;
+    }
+
+    public void MergeJellies(Jellyfish keepTarget, Jellyfish mover)
+    {
+        if (keepTarget == null || mover == null) return;
+        
+        int newLevel = Mathf.Clamp(keepTarget.jellyLevel + 1, 0, jellyfishPrefabs.Length - 1);
+        
+        // Lấy Scale chuẩn của cấp tiếp theo
+        Vector3 nextScale = Vector3.one;
+        if (newLevel < jellyfishPrefabs.Length) 
+            nextScale = jellyfishPrefabs[newLevel].transform.localScale;
+
+        keepTarget.StartMergeAsTarget(mover, newLevel, nextScale);
+
+        UpdateScore((newLevel + 1) * 10);
+    }
+
+    void ClampPositionInsideTank(GameObject obj)
+    {
+        float radius = 0.5f;
+        var col = obj.GetComponent<Collider2D>();
+        if (col != null) radius = col.bounds.extents.x;
+
+        Vector3 pos = obj.transform.position;
+        float min = GetTankMinX() + radius;
+        float max = GetTankMaxX() - radius;
+        pos.x = Mathf.Clamp(pos.x, min, max);
+        obj.transform.position = pos;
     }
 
     public void UpdateScore(int addScore)
     {
         currentScore += addScore;
         UpdateScoreUI();
-
         if (currentScore > highScore)
         {
             highScore = currentScore;
@@ -97,205 +260,35 @@ public class DeepSeaGameManager : MonoBehaviour
 
     public void UpdateScoreUI()
     {
-        if (scoreText != null)
-            scoreText.text = currentScore.ToString();
+        if (scoreText != null) scoreText.text = currentScore.ToString();
     }
 
-    public void PrepareNextJelly()
-    {
-        int maxLevel = Mathf.Min(5, jellyfishPrefabs.Length);
-        nextJellyfishLevel = Random.Range(0, maxLevel);
-        Debug.Log($"PrepareNextJelly: nextJellyfishLevel = {nextJellyfishLevel}");
-    }
-
-    /// <summary>
-    /// Spawn jelly at world position. If playMergeAnim == true, briefly disable physics and play pop animation.
-    /// Clamps spawn X to tank bounds using instance collider + lossyScale for accuracy.
-    /// </summary>
-    public GameObject SpawnJellyfish(Vector3 worldPosition, int jellyLevel, bool playMergeAnim = false)
-    {
-        if (jellyfishPrefabs == null || jellyLevel < 0 || jellyLevel >= jellyfishPrefabs.Length)
-        {
-            Debug.LogError($"SpawnJellyfish: invalid jellyLevel {jellyLevel}");
-            return null;
-        }
-
-        GameObject prefab = jellyfishPrefabs[jellyLevel];
-        if (prefab == null)
-        {
-            Debug.LogError($"SpawnJellyfish: prefab for level {jellyLevel} is null");
-            return null;
-        }
-
-        // Instantiate first to get accurate instance bounds & lossyScale
-        GameObject instance = Instantiate(prefab, worldPosition, Quaternion.identity);
-
-        // determine world-space radius from CircleCollider2D or sprite bounds
-        float instanceRadius = 0.5f;
-        CircleCollider2D cc = instance.GetComponentInChildren<CircleCollider2D>();
-        if (cc != null)
-        {
-            instanceRadius = Mathf.Abs(cc.radius * instance.transform.lossyScale.x);
-        }
-        else
-        {
-            SpriteRenderer sr = instance.GetComponentInChildren<SpriteRenderer>();
-            if (sr != null) instanceRadius = Mathf.Max(sr.bounds.extents.x, sr.bounds.extents.y);
-        }
-
-        // clamp X using tank edge bounds if available
-        if (tankEdgeCollider != null)
-        {
-            float safeMinX = tankEdgeCollider.bounds.min.x + instanceRadius + 0.01f;
-            float safeMaxX = tankEdgeCollider.bounds.max.x - instanceRadius - 0.01f;
-            Vector3 p = instance.transform.position;
-            p.x = Mathf.Clamp(p.x, safeMinX, safeMaxX);
-            instance.transform.position = p;
-        }
-        else
-        {
-            // fallback to stored min/max if any
-            if (tankMinX != 0f || tankMaxX != 0f)
-            {
-                Vector3 p = instance.transform.position;
-                p.x = Mathf.Clamp(p.x, tankMinX + instanceRadius + 0.01f, tankMaxX - instanceRadius - 0.01f);
-                instance.transform.position = p;
-            }
-        }
-
-        // set jelly level on component if present
-        Jellyfish jelly = instance.GetComponent<Jellyfish>();
-        if (jelly != null)
-        {
-            jelly.jellyLevel = jellyLevel;
-        }
-
-        if (playMergeAnim)
-        {
-            // disable physics for clean pop
-            Rigidbody2D rb = instance.GetComponentInChildren<Rigidbody2D>();
-            if (rb != null) rb.isKinematic = true;
-
-            Vector3 targetScale = instance.transform.localScale;
-            instance.transform.localScale = Vector3.zero;
-            instance.transform.DOScale(targetScale, 0.28f).SetEase(Ease.OutBack);
-
-            instance.transform.DOShakeRotation(0.45f, new Vector3(0, 0, 8f), 4, 90)
-                    .SetEase(Ease.OutQuad)
-                    .OnComplete(() =>
-                    {
-                        if (rb != null) rb.isKinematic = false;
-                    });
-        }
-
-        Debug.Log($"Spawned jellyfish level {jellyLevel} at {instance.transform.position}");
-        return instance;
-    }
-
-    public void OnDropJellyfish(Vector3 dropPosition)
-    {
-        Debug.Log($"OnDropJellyfish: Dropping level {currentJellyfishLevel} at {dropPosition}");
-        SpawnJellyfish(dropPosition, currentJellyfishLevel, false);
-
-        // advance to next
-        currentJellyfishLevel = nextJellyfishLevel;
-        PrepareNextJelly();
-
-        Debug.Log($"After drop: currentJellyfishLevel = {currentJellyfishLevel}, nextJellyfishLevel = {nextJellyfishLevel}");
-    }
-
-    /// <summary>
-    /// Orchestrate a merge: keepTarget is the jelly that remains (base),
-    /// mover is the jelly that will move into it.
-    /// </summary>
-    public void MergeJellies(Jellyfish keepTarget, Jellyfish mover)
-    {
-        if (keepTarget == null || mover == null) return;
-        if (keepTarget.IsMerging || mover.IsMerging) return;
-
-        int newLevel = Mathf.Clamp(keepTarget.jellyLevel + 1, 0, jellyfishPrefabs.Length - 1);
-
-        float padding = 0.03f;
-        keepTarget.StartMergeAsTarget(mover, newLevel, tankEdgeCollider, padding);
-
-        // update score immediately (or handle in Jellyfish if you prefer)
-        UpdateScore((newLevel + 1) * 10);
-    }
-
-    /// <summary>
-    /// CanDrop improved:
-    /// - block if any merging
-    /// - allow if empty
-    /// - allow if any settled
-    /// - allow if exactly one jelly and it's nearly stopped
-    /// </summary>
-    public bool CanDrop()
-    {
-        Jellyfish[] allJellies = FindObjectsOfType<Jellyfish>();
-
-        // if any merging -> block
-        foreach (var j in allJellies)
-        {
-            if (j != null && j.IsMerging) return false;
-        }
-
-        // if empty -> ok
-        if (allJellies.Length == 0) return true;
-
-        // if any settled -> ok
-        foreach (var j in allJellies)
-        {
-            if (j != null && j.IsSettled()) return true;
-        }
-
-        // allow if single jelly and it's nearly stopped
-        if (allJellies.Length == 1)
-        {
-            var single = allJellies[0];
-            if (single != null && !single.IsMerging && !single.IsMoving()) return true;
-        }
-
-        return false;
-    }
-
-    // helper used by DropperController and Jellyfish fallback
     public bool AnyMerging()
     {
-        Jellyfish[] all = FindObjectsOfType<Jellyfish>();
+        var all = FindObjectsOfType<Jellyfish>();
         foreach (var j in all) if (j != null && j.IsMerging) return true;
         return false;
     }
+
+    public float GetTankMinX() => (tankEdgeCollider != null) ? tankEdgeCollider.bounds.min.x : tankMinX;
+    public float GetTankMaxX() => (tankEdgeCollider != null) ? tankEdgeCollider.bounds.max.x : tankMaxX;
 
     public void ExitToMenu()
     {
         currentScore = 0;
         PlayerPrefs.SetInt("Highscore", highScore);
         if (gameCanvas != null) gameCanvas.gameObject.SetActive(false);
-
         Jellyfish[] allJellies = FindObjectsOfType<Jellyfish>();
-        foreach (Jellyfish jelly in allJellies)
-        {
-            if (jelly != null)
-            {
-                jelly.transform.DOKill();
-                Destroy(jelly.gameObject);
-            }
-        }
+        foreach (Jellyfish jelly in allJellies) if (jelly) Destroy(jelly.gameObject);
+        GameObject[] bombs = GameObject.FindGameObjectsWithTag("Bomb");
+        foreach (var b in bombs) Destroy(b);
     }
 
     public void TriggerGameOver()
     {
-        Debug.Log("TriggerGameOver called!");
         if (audioManager != null) audioManager.PlayMenuMusic();
-
         DeepSeaGameOverManager gom = FindObjectOfType<DeepSeaGameOverManager>();
         if (gom != null) gom.ShowGameOver(currentScore);
-        else Debug.LogError("DeepSeaGameOverManager not found!");
-
         currentScore = 0;
     }
-
-    // Helper getters used by Jellyfish fallback clamping
-    public float GetTankMinX() => (tankEdgeCollider != null) ? tankEdgeCollider.bounds.min.x : tankMinX;
-    public float GetTankMaxX() => (tankEdgeCollider != null) ? tankEdgeCollider.bounds.max.x : tankMaxX;
 }

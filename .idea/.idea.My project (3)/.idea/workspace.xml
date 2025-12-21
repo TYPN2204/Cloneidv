@@ -4,11 +4,36 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="856aa5d3-9434-4f7f-a96c-05dcba2cc479" name="Changes" comment="" />
+    <list default="true" id="856aa5d3-9434-4f7f-a96c-05dcba2cc479" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/vcs.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/vcs.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/DropperController.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/DropperController.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/GameManager.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/GameManager.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/Jellyfish.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/Jellyfish.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Assets/DeepSea_Scene/DeepSea.unity" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea_Scene/DeepSea.unity" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
+  "lastFilter": {
+    "state": "OPEN",
+    "assignee": "TYPN2204"
+  }
+}]]></component>
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "https://github.com/TYPN2204/Cloneidv.git",
+    "accountId": "59c12824-f70c-4922-9bf5-1c34da3f0c99"
+  }
+}]]></component>
+  <component name="HighlightingSettingsPerFile">
+    <setting file="file://$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/BombItem.cs" root0="FORCE_HIGHLIGHTING" />
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 5
@@ -18,18 +43,19 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;project.propVCSSupport.Mappings&quot;,
-    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "git-widget-placeholder": "main",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "project.propVCSSupport.Mappings",
+    "vue.rearranger.settings.migration": "true"
   }
-}</component>
+}]]></component>
   <component name="RunManager" selected="Attach to Unity Editor.Attach to Unity Editor">
     <configuration name="Start Unity" type="RunUnityExe" factoryName="Unity Executable">
       <option name="EXE_PATH" value="E:\Install\2022.3.62f1\Editor\Unity.exe" />
@@ -78,6 +104,7 @@
       <updated>1762921096367</updated>
       <workItem from="1762921097098" duration="652000" />
       <workItem from="1763136958625" duration="387000" />
+      <workItem from="1766264044622" duration="6565000" />
     </task>
     <servers />
   </component>

@@ -1,22 +1,18 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using DG.Tweening;
 using System.Collections;
 
-/// <summary>
-/// DropperController with drop cooldown and merge-aware refresh logic:
-/// - after a drop, previews (current/next) do NOT update until cooldown expires OR until all merges finish (whichever comes first).
-/// - while waiting, player cannot drop again.
-/// - if merges start and then finish, refresh immediately when no merges remain.
-/// - IMPORTANT CHANGE: after cooldown expires, dropping is allowed even if some jelly objects are still lightly rolling/jittering.
-///   Drops are still blocked while any merge is in progress.
-/// </summary>
 public class DropperController : MonoBehaviour
 {
     [Header("UI References")]
     public Image currentJellyfishImage;
     public Image nextJellyfishImage;
     public Text scoreText;
+    
+    [Header("Bomb UI")]
+    public Image dimmerPanel;
 
     [Header("Movement Settings")]
     public float minX = -300f;
@@ -25,38 +21,30 @@ public class DropperController : MonoBehaviour
 
     [Header("Drop Settings")]
     public Transform spawnPoint;
-    public float dropCooldownSeconds = 0.5f; // time between drops
+    public float dropCooldownSeconds = 0.5f; 
+    public GameObject bombPrefab;
 
     private bool isDropperActive = false;
     private Canvas parentCanvas;
     private RectTransform rectTransform;
-    private Image dropperImage;
-
-    private Sprite cachedCurrentSprite;
-    private Vector3 cachedCurrentScale;
-
     private Camera mainCamera;
 
-    // cooldown / lock state
-    bool dropLocked = false;
-    float lastDropTime = -999f;
-    Coroutine refreshCoroutine = null;
+    // State
+    private bool dropLocked = false;
+    private bool isBombMode = false;
+    private float lastDropTime = -999f;
+    private Coroutine refreshCoroutine = null;
 
     private void Awake()
     {
         rectTransform = GetComponent<RectTransform>();
-        dropperImage = GetComponent<Image>();
         mainCamera = Camera.main;
-
-        if (dropperImage != null)
-        {
-            dropperImage.raycastTarget = true;
-        }
     }
 
     private void Start()
     {
         parentCanvas = GetComponentInParent<Canvas>();
+        if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(false);
         ResetDropper();
     }
 
@@ -64,6 +52,7 @@ public class DropperController : MonoBehaviour
     {
         if (!isDropperActive || rectTransform == null || parentCanvas == null) return;
 
+        // 1. Di chuyển Dropper
         Vector2 localPoint;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             parentCanvas.transform as RectTransform,
@@ -72,206 +61,198 @@ public class DropperController : MonoBehaviour
             out localPoint
         );
         float clampedX = Mathf.Clamp(localPoint.x, minX, maxX);
-        Vector2 newPos = rectTransform.anchoredPosition;
-        newPos.x = clampedX;
-        newPos.y = dropperY;
-        rectTransform.anchoredPosition = newPos;
+        rectTransform.anchoredPosition = new Vector2(clampedX, dropperY);
 
-        if (isDropperActive && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space)))
+        // 2. Click Handling
+        if (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space))
         {
-            // If we're locked (cooldown or waiting for refresh) -> block
-            if (dropLocked)
+            // CHECK 1: Nếu đang click vào Button (UI) thì KHÔNG làm gì cả
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
-                Debug.Log("Drop locked: cooldown active or waiting for merges to finish.");
-                if (rectTransform != null) rectTransform.DOPunchAnchorPos(new Vector2(8f, 0f), 0.2f, 6, 1f);
-                return;
+                return; 
             }
 
-            // Block if merges currently in progress (merging override)
-            if (DeepSeaGameManager.Instance != null && DeepSeaGameManager.Instance.AnyMerging())
+            // CHECK 2: Logic Thả
+            if (isBombMode)
             {
-                Debug.Log("CANNOT DROP: merge(s) in progress.");
-                if (rectTransform != null) rectTransform.DOPunchAnchorPos(new Vector2(10f, 0f), 0.25f, 8, 1f);
-                return;
+                // Ở chế độ Bom, luôn cho phép thả (miễn là không click vào UI)
+                DropBomb();
             }
-
-            // Otherwise allow drop even if jellies are still slightly moving/jittering.
-            DropJellyfish();
-        }
-    }
-
-    public void StartDropperSequence()
-    {
-        Debug.Log("StartDropperSequence called!");
-
-        if (nextJellyfishImage != null) nextJellyfishImage.gameObject.SetActive(true);
-        if (scoreText != null) scoreText.gameObject.SetActive(true);
-
-        LoadCurrentJellyfish();
-
-        if (rectTransform != null)
-        {
-            rectTransform.DOAnchorPosY(dropperY, 0.6f).SetEase(Ease.OutQuad);
-        }
-
-        DOVirtual.DelayedCall(0.6f, () =>
-        {
-            isDropperActive = true;
-            Debug.Log("Dropper is Active!");
-        });
-    }
-
-    public void LoadCurrentJellyfish()
-    {
-        if (DeepSeaGameManager.Instance == null) return;
-
-        int currentLevel = DeepSeaGameManager.Instance.currentJellyfishLevel;
-        Debug.Log($"Loading CURRENT jellyfish level: {currentLevel}");
-
-        if (currentLevel >= 0 && currentLevel < DeepSeaGameManager.Instance.jellyfishPrefabs.Length)
-        {
-            GameObject prefab = DeepSeaGameManager.Instance.jellyfishPrefabs[currentLevel];
-            if (prefab != null)
+            else if (CanDropNormal())
             {
-                SpriteRenderer sr = prefab.GetComponentInChildren<SpriteRenderer>();
-                if (sr != null)
-                {
-                    cachedCurrentSprite = sr.sprite;
-                    cachedCurrentScale = prefab.transform.localScale;
-
-                    if (currentJellyfishImage != null)
-                    {
-                        currentJellyfishImage.enabled = true;
-                        currentJellyfishImage.sprite = cachedCurrentSprite;
-                        currentJellyfishImage.preserveAspect = true;
-                        currentJellyfishImage.SetNativeSize();
-
-                        currentJellyfishImage.transform.localScale = Vector3.zero;
-                        currentJellyfishImage.transform.DOScale(cachedCurrentScale, 0.4f).SetEase(Ease.OutBack);
-                    }
-                }
+                // Ở chế độ thường, phải check cooldown và merge
+                DropJellyfish();
             }
-        }
-        UpdateNextJellyfishPreview();
-    }
-
-    private void UpdateNextJellyfishPreview()
-    {
-        if (DeepSeaGameManager.Instance == null || nextJellyfishImage == null) return;
-        int previewLevel = DeepSeaGameManager.Instance.nextJellyfishLevel;
-        if (previewLevel >= 0 && previewLevel < DeepSeaGameManager.Instance.jellyfishPrefabs.Length)
-        {
-            GameObject prefab = DeepSeaGameManager.Instance.jellyfishPrefabs[previewLevel];
-            if (prefab != null)
+            else
             {
-                SpriteRenderer sr = prefab.GetComponentInChildren<SpriteRenderer>();
-                if (sr != null)
-                {
-                    nextJellyfishImage.sprite = sr.sprite;
-                    Vector3 prefabScale = prefab.transform.localScale;
-                    nextJellyfishImage.preserveAspect = true;
-                    nextJellyfishImage.SetNativeSize();
-
-                    nextJellyfishImage.transform.localScale = Vector3.zero;
-                    nextJellyfishImage.transform.DOScale(prefabScale, 0.3f).SetEase(Ease.OutBack);
-                }
+                // Nếu click mà không thả được -> Rung nhẹ feedback
+                if(rectTransform) rectTransform.DOPunchAnchorPos(new Vector2(5f, 0), 0.15f, 10, 1);
             }
         }
     }
 
-    public void DropJellyfish()
+    private bool CanDropNormal()
     {
-        Debug.Log($"Dropping jellyfish at X: {rectTransform.anchoredPosition.x}");
+        if (dropLocked) return false;
+        if (Time.time - lastDropTime < dropCooldownSeconds) return false;
+        // Logic chặn Spam: Không cho thả nếu dưới bể đang merge
+        if (DeepSeaGameManager.Instance.AnyMerging()) return false; 
+        return true;
+    }
 
-        // hide current preview immediately
-        if (currentJellyfishImage != null)
+    // --- BOMB MODE ---
+
+    public void ActivateBombMode()
+    {
+        // Không cho bật nếu đang merge hoặc đang cooldown khóa
+        if (isBombMode || dropLocked || DeepSeaGameManager.Instance.AnyMerging()) return;
+
+        isBombMode = true;
+        
+        // Visual UI
+        if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(true);
+
+        // Đổi hình trên cần cẩu thành Bom
+        if (currentJellyfishImage != null && bombPrefab != null)
         {
-            currentJellyfishImage.enabled = false;
-            currentJellyfishImage.transform.DOKill();
+            var bombSprite = bombPrefab.GetComponentInChildren<SpriteRenderer>();
+            if (bombSprite != null)
+            {
+                currentJellyfishImage.enabled = true;
+                currentJellyfishImage.sprite = bombSprite.sprite;
+                currentJellyfishImage.SetNativeSize();
+                
+                // Bom thì scale nhỏ lại chút cho vừa mắt (0.5), không cần to như prefab gốc
+                currentJellyfishImage.transform.localScale = Vector3.one * 0.5f; 
+            }
         }
+    }
 
-        Vector3 worldSpawnPos = CalculateWorldSpawnPosition();
+    private void DropBomb()
+    {
+        if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(false);
 
-        // call DeepSeaGameManager to spawn and advance levels
-        if (DeepSeaGameManager.Instance != null)
-            DeepSeaGameManager.Instance.OnDropJellyfish(worldSpawnPos);
+        Vector3 spawnPos = CalculateWorldSpawnPosition();
+        DeepSeaGameManager.Instance.SpawnBomb(spawnPos);
 
-        // lock dropper & start refresh waiter (previews will be updated when allowed)
+        isBombMode = false;
+        lastDropTime = Time.time;
+        
+        StartRefreshCycle();
+    }
+
+    // --- JELLYFISH MODE ---
+
+    private void DropJellyfish()
+    {
+        Vector3 spawnPos = CalculateWorldSpawnPosition();
+        DeepSeaGameManager.Instance.OnDropJellyfish(spawnPos);
+
+        // Ẩn ngay khi thả
+        if (currentJellyfishImage != null) currentJellyfishImage.enabled = false;
+
+        lastDropTime = Time.time;
+        StartRefreshCycle();
+    }
+
+    private void StartRefreshCycle()
+    {
         if (refreshCoroutine != null) StopCoroutine(refreshCoroutine);
-        refreshCoroutine = StartCoroutine(RefreshAfterDrop());
+        refreshCoroutine = StartCoroutine(RefreshRoutine());
     }
 
-    // Waits until either cooldown elapsed OR merges occur-and-finish (merge overrides cooldown)
-    IEnumerator RefreshAfterDrop()
+    IEnumerator RefreshRoutine()
     {
         dropLocked = true;
-        lastDropTime = Time.time;
-        float endTime = lastDropTime + dropCooldownSeconds;
+        
+        // 1. Chờ cooldown tối thiểu
+        yield return new WaitForSeconds(dropCooldownSeconds);
 
-        // If a merge is currently in progress or begins, wait for all merges to finish and return immediately
-        // Otherwise wait until cooldown endTime
-        while (true)
+        // 2. Chờ cho đến khi bể ổn định (không còn merge)
+        while (DeepSeaGameManager.Instance != null && DeepSeaGameManager.Instance.AnyMerging())
         {
-            bool anyMerging = (DeepSeaGameManager.Instance != null && DeepSeaGameManager.Instance.AnyMerging());
-            if (anyMerging)
-            {
-                // wait until no merges
-                while (DeepSeaGameManager.Instance != null && DeepSeaGameManager.Instance.AnyMerging())
-                    yield return null;
-                break; // immediate return when merges finished
-            }
-
-            // no merges currently; if cooldown elapsed -> break
-            if (Time.time >= endTime) break;
-
-            // otherwise continue waiting
             yield return null;
         }
 
-        // refresh UI previews immediately
+        // 3. Load sứa mới
         LoadCurrentJellyfish();
-
         dropLocked = false;
         refreshCoroutine = null;
     }
 
     private Vector3 CalculateWorldSpawnPosition()
     {
-        if (spawnPoint == null || mainCamera == null)
-        {
-            Debug.LogError("SpawnPoint hoặc MainCamera chưa được gán!");
-            return Vector3.zero;
-        }
-
-        Vector3 spawnPointScreenPos = mainCamera.WorldToScreenPoint(spawnPoint.position);
-        float mouseX = Input.mousePosition.x;
-        Vector3 dropScreenPosition = new Vector3(mouseX, spawnPointScreenPos.y, spawnPointScreenPos.z);
+        if (spawnPoint == null || mainCamera == null) return Vector3.zero;
+        Vector3 sp = mainCamera.WorldToScreenPoint(spawnPoint.position);
+        Vector3 dropScreenPosition = new Vector3(Input.mousePosition.x, sp.y, sp.z);
         Vector3 worldSpawnPos = mainCamera.ScreenToWorldPoint(dropScreenPosition);
         worldSpawnPos.z = 0;
         return worldSpawnPos;
     }
 
-    public void ResetDropper()
+    public void LoadCurrentJellyfish()
     {
-        Debug.Log("Resetting Dropper...");
-        isDropperActive = false;
-
-        if (rectTransform != null) rectTransform.DOKill();
-        if (currentJellyfishImage != null)
+        if (DeepSeaGameManager.Instance == null) return;
+        int lvl = DeepSeaGameManager.Instance.currentJellyfishLevel;
+        if (lvl >= 0 && lvl < DeepSeaGameManager.Instance.jellyfishPrefabs.Length)
         {
-            currentJellyfishImage.transform.DOKill();
-            currentJellyfishImage.enabled = false;
+            GameObject prefab = DeepSeaGameManager.Instance.jellyfishPrefabs[lvl];
+            if (prefab && currentJellyfishImage)
+            {
+                currentJellyfishImage.sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
+                currentJellyfishImage.SetNativeSize();
+                currentJellyfishImage.enabled = true;
+                
+                // --- FIX SCALE SỨA TRÊN DROPPER ---
+                // Dùng chính xác LocalScale của Prefab
+                Vector3 targetScale = prefab.transform.localScale;
+
+                // Reset về 0 rồi Tween lên targetScale
+                currentJellyfishImage.transform.localScale = Vector3.zero;
+                currentJellyfishImage.transform.DOScale(targetScale, 0.4f).SetEase(Ease.OutBack);
+            }
         }
+        UpdateNextPreview();
+    }
 
-        if (nextJellyfishImage != null) nextJellyfishImage.gameObject.SetActive(false);
-        if (scoreText != null) scoreText.gameObject.SetActive(false);
+    void UpdateNextPreview()
+    {
+        if (nextJellyfishImage == null) return;
+        int lvl = DeepSeaGameManager.Instance.nextJellyfishLevel;
+        var prefab = DeepSeaGameManager.Instance.jellyfishPrefabs[lvl];
+        if (prefab)
+        {
+            nextJellyfishImage.sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
+            nextJellyfishImage.SetNativeSize();
+            // Next Jelly thì để nhỏ hơn chút (0.7) cho đỡ chiếm chỗ
+            nextJellyfishImage.transform.localScale = prefab.transform.localScale * 0.7f; 
+        }
+    }
 
+    public void StartDropperSequence()
+    {
+        isDropperActive = true;
+        if (nextJellyfishImage) nextJellyfishImage.gameObject.SetActive(true);
+        if (scoreText) scoreText.gameObject.SetActive(true);
+        LoadCurrentJellyfish();
+        
         if (rectTransform != null)
         {
-            Vector2 pos = rectTransform.anchoredPosition;
-            pos.y = dropperY + 700f;
-            pos.x = 0;
-            rectTransform.anchoredPosition = pos;
+            rectTransform.anchoredPosition = new Vector2(0, dropperY + 500);
+            rectTransform.DOAnchorPosY(dropperY, 0.6f).SetEase(Ease.OutQuad);
         }
+    }
+
+    public void ResetDropper()
+    {
+        isDropperActive = false;
+        dropLocked = false;
+        isBombMode = false;
+        if (refreshCoroutine != null) StopCoroutine(refreshCoroutine);
+        
+        if (currentJellyfishImage) currentJellyfishImage.enabled = false;
+        if (nextJellyfishImage) nextJellyfishImage.gameObject.SetActive(false);
+        if (scoreText) scoreText.gameObject.SetActive(false);
+        if (dimmerPanel) dimmerPanel.gameObject.SetActive(false);
     }
 }
