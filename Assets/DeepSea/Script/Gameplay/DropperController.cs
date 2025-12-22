@@ -10,7 +10,7 @@ public class DropperController : MonoBehaviour
     public Image currentJellyfishImage;
     public Image nextJellyfishImage;
     public Text scoreText;
-    
+
     [Header("Bomb UI")]
     public Image dimmerPanel;
 
@@ -21,7 +21,7 @@ public class DropperController : MonoBehaviour
 
     [Header("Drop Settings")]
     public Transform spawnPoint;
-    public float dropCooldownSeconds = 0.5f; 
+    public float dropCooldownSeconds = 0.5f;
     public GameObject bombPrefab;
 
     private bool isDropperActive = false;
@@ -29,7 +29,6 @@ public class DropperController : MonoBehaviour
     private RectTransform rectTransform;
     private Camera mainCamera;
 
-    // State
     private bool dropLocked = false;
     private bool isBombMode = false;
     private float lastDropTime = -999f;
@@ -44,7 +43,11 @@ public class DropperController : MonoBehaviour
     private void Start()
     {
         parentCanvas = GetComponentInParent<Canvas>();
-        if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(false);
+        if (dimmerPanel != null)
+        {
+            dimmerPanel.raycastTarget = false;
+            dimmerPanel.gameObject.SetActive(false);
+        }
         ResetDropper();
     }
 
@@ -52,7 +55,6 @@ public class DropperController : MonoBehaviour
     {
         if (!isDropperActive || rectTransform == null || parentCanvas == null) return;
 
-        // 1. Di chuyển Dropper
         Vector2 localPoint;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             parentCanvas.transform as RectTransform,
@@ -63,30 +65,21 @@ public class DropperController : MonoBehaviour
         float clampedX = Mathf.Clamp(localPoint.x, minX, maxX);
         rectTransform.anchoredPosition = new Vector2(clampedX, dropperY);
 
-        // 2. Click Handling
         if (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space))
         {
-            // CHECK 1: Nếu đang click vào Button (UI) thì KHÔNG làm gì cả
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
-            {
-                return; 
-            }
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
 
-            // CHECK 2: Logic Thả
             if (isBombMode)
             {
-                // Ở chế độ Bom, luôn cho phép thả (miễn là không click vào UI)
                 DropBomb();
             }
             else if (CanDropNormal())
             {
-                // Ở chế độ thường, phải check cooldown và merge
                 DropJellyfish();
             }
             else
             {
-                // Nếu click mà không thả được -> Rung nhẹ feedback
-                if(rectTransform) rectTransform.DOPunchAnchorPos(new Vector2(5f, 0), 0.15f, 10, 1);
+                rectTransform.DOPunchAnchorPos(new Vector2(5f, 0), 0.15f, 10, 1);
             }
         }
     }
@@ -95,24 +88,20 @@ public class DropperController : MonoBehaviour
     {
         if (dropLocked) return false;
         if (Time.time - lastDropTime < dropCooldownSeconds) return false;
-        // Logic chặn Spam: Không cho thả nếu dưới bể đang merge
-        if (DeepSeaGameManager.Instance.AnyMerging()) return false; 
+        if (DeepSeaGameManager.Instance.AnyMerging()) return false;
         return true;
     }
 
-    // --- BOMB MODE ---
-
     public void ActivateBombMode()
     {
-        // Không cho bật nếu đang merge hoặc đang cooldown khóa
         if (isBombMode || dropLocked || DeepSeaGameManager.Instance.AnyMerging()) return;
-
         isBombMode = true;
-        
-        // Visual UI
         if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(true);
+        SetPreviewToBomb();
+    }
 
-        // Đổi hình trên cần cẩu thành Bom
+    private void SetPreviewToBomb()
+    {
         if (currentJellyfishImage != null && bombPrefab != null)
         {
             var bombSprite = bombPrefab.GetComponentInChildren<SpriteRenderer>();
@@ -120,10 +109,12 @@ public class DropperController : MonoBehaviour
             {
                 currentJellyfishImage.enabled = true;
                 currentJellyfishImage.sprite = bombSprite.sprite;
+                // ép kích thước UI chuẩn 140x140 (giữ ratio)
                 currentJellyfishImage.SetNativeSize();
-                
-                // Bom thì scale nhỏ lại chút cho vừa mắt (0.5), không cần to như prefab gốc
-                currentJellyfishImage.transform.localScale = Vector3.one * 0.5f; 
+                float aspect = currentJellyfishImage.rectTransform.sizeDelta.x / currentJellyfishImage.rectTransform.sizeDelta.y;
+                if (aspect > 1) currentJellyfishImage.rectTransform.sizeDelta = new Vector2(140, 140 / aspect);
+                else currentJellyfishImage.rectTransform.sizeDelta = new Vector2(140 * aspect, 140);
+                currentJellyfishImage.transform.localScale = Vector3.one;
             }
         }
     }
@@ -131,26 +122,18 @@ public class DropperController : MonoBehaviour
     private void DropBomb()
     {
         if (dimmerPanel != null) dimmerPanel.gameObject.SetActive(false);
-
         Vector3 spawnPos = CalculateWorldSpawnPosition();
         DeepSeaGameManager.Instance.SpawnBomb(spawnPos);
-
         isBombMode = false;
         lastDropTime = Time.time;
-        
         StartRefreshCycle();
     }
-
-    // --- JELLYFISH MODE ---
 
     private void DropJellyfish()
     {
         Vector3 spawnPos = CalculateWorldSpawnPosition();
         DeepSeaGameManager.Instance.OnDropJellyfish(spawnPos);
-
-        // Ẩn ngay khi thả
         if (currentJellyfishImage != null) currentJellyfishImage.enabled = false;
-
         lastDropTime = Time.time;
         StartRefreshCycle();
     }
@@ -164,17 +147,12 @@ public class DropperController : MonoBehaviour
     IEnumerator RefreshRoutine()
     {
         dropLocked = true;
-        
-        // 1. Chờ cooldown tối thiểu
+        if (currentJellyfishImage != null) currentJellyfishImage.enabled = false;
         yield return new WaitForSeconds(dropCooldownSeconds);
-
-        // 2. Chờ cho đến khi bể ổn định (không còn merge)
         while (DeepSeaGameManager.Instance != null && DeepSeaGameManager.Instance.AnyMerging())
         {
             yield return null;
         }
-
-        // 3. Load sứa mới
         LoadCurrentJellyfish();
         dropLocked = false;
         refreshCoroutine = null;
@@ -202,12 +180,9 @@ public class DropperController : MonoBehaviour
                 currentJellyfishImage.sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
                 currentJellyfishImage.SetNativeSize();
                 currentJellyfishImage.enabled = true;
-                
-                // --- FIX SCALE SỨA TRÊN DROPPER ---
-                // Dùng chính xác LocalScale của Prefab
-                Vector3 targetScale = prefab.transform.localScale;
 
-                // Reset về 0 rồi Tween lên targetScale
+                // dùng đúng scale prefab
+                Vector3 targetScale = prefab.transform.localScale;
                 currentJellyfishImage.transform.localScale = Vector3.zero;
                 currentJellyfishImage.transform.DOScale(targetScale, 0.4f).SetEase(Ease.OutBack);
             }
@@ -215,6 +190,7 @@ public class DropperController : MonoBehaviour
         UpdateNextPreview();
     }
 
+    // --- NEXT PREVIEW: POP & BOUNCE ---
     void UpdateNextPreview()
     {
         if (nextJellyfishImage == null) return;
@@ -224,8 +200,13 @@ public class DropperController : MonoBehaviour
         {
             nextJellyfishImage.sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
             nextJellyfishImage.SetNativeSize();
-            // Next Jelly thì để nhỏ hơn chút (0.7) cho đỡ chiếm chỗ
-            nextJellyfishImage.transform.localScale = prefab.transform.localScale * 0.7f; 
+
+            // target scale dựa trên prefab (preview nhỏ hơn thực tế)
+            Vector3 targetScale = prefab.transform.localScale * 0.7f;
+
+            // start slightly larger then bounce to targetScale
+            nextJellyfishImage.transform.localScale = targetScale * 1.25f;
+            nextJellyfishImage.transform.DOScale(targetScale, 0.45f).SetEase(Ease.OutBack);
         }
     }
 
@@ -235,7 +216,7 @@ public class DropperController : MonoBehaviour
         if (nextJellyfishImage) nextJellyfishImage.gameObject.SetActive(true);
         if (scoreText) scoreText.gameObject.SetActive(true);
         LoadCurrentJellyfish();
-        
+
         if (rectTransform != null)
         {
             rectTransform.anchoredPosition = new Vector2(0, dropperY + 500);
@@ -249,7 +230,7 @@ public class DropperController : MonoBehaviour
         dropLocked = false;
         isBombMode = false;
         if (refreshCoroutine != null) StopCoroutine(refreshCoroutine);
-        
+
         if (currentJellyfishImage) currentJellyfishImage.enabled = false;
         if (nextJellyfishImage) nextJellyfishImage.gameObject.SetActive(false);
         if (scoreText) scoreText.gameObject.SetActive(false);

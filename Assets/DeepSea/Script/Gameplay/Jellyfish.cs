@@ -14,13 +14,16 @@ public class Jellyfish : MonoBehaviour
 
     Rigidbody2D rb;
     Collider2D col;
+    SpriteRenderer sr;
     private int settleFrameCounter = 0;
     private float boundaryPushForce = 5.0f;
+    private bool isFlashing = false;
 
     void Awake()
     {
         rb = GetComponentInChildren<Rigidbody2D>();
         col = GetComponentInChildren<Collider2D>();
+        sr = GetComponentInChildren<SpriteRenderer>();
         if(rb) rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
     }
 
@@ -29,6 +32,28 @@ public class Jellyfish : MonoBehaviour
         if (IsMerging || rb == null) return;
         ApplySoftBoundaries();
         CheckSettle();
+
+        // Tự động reset màu nếu không được gọi flash trong frame này
+        if (isFlashing)
+        {
+            StartCoroutine(ResetFlashFrame());
+        }
+    }
+
+    IEnumerator ResetFlashFrame()
+    {
+        yield return new WaitForEndOfFrame();
+        isFlashing = false;
+        if(sr) sr.color = Color.white;
+    }
+
+    public void SetFlashColor(Color color)
+    {
+        if (sr)
+        {
+            sr.color = color;
+            isFlashing = true;
+        }
     }
 
     void ApplySoftBoundaries()
@@ -126,7 +151,7 @@ public class Jellyfish : MonoBehaviour
 
         if (DeepSeaGameManager.Instance != null)
         {
-            GameObject newJelly = DeepSeaGameManager.Instance.SpawnJellyfish(targetPos, newLevel, true);
+            DeepSeaGameManager.Instance.SpawnJellyfish(targetPos, newLevel, true);
         }
     }
 
@@ -137,7 +162,7 @@ public class Jellyfish : MonoBehaviour
         if (rb) rb.isKinematic = true;
         if (col) col.enabled = false;
 
-        transform.DOScale(Vector3.zero, 0.4f).SetEase(Ease.InBack)
+        transform.DOScale(Vector3.zero, 0.4f).SetEase(Ease.InQuad)
             .OnComplete(() => Destroy(gameObject));
     }
 }

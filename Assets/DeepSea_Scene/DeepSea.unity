@@ -157,7 +157,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 1, y: -48.69995}
-  m_SizeDelta: {x: 200, y: 200}
+  m_SizeDelta: {x: 149, y: 149}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &8800609
 CanvasRenderer:
@@ -187,7 +187,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: -1733517256, guid: f8818f66efc8cd64c84ba9186b4ebb47, type: 3}
+  m_Sprite: {fileID: 21300000, guid: d09aab25db890834babe11fed3e2d205, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -367,9 +367,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
-  m_PreserveAspect: 0
+  m_Sprite: {fileID: 21300000, guid: 01674d8644b121847bd8f9696f6d1234, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -479,12 +479,12 @@ RectTransform:
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 1448895732}
-  - {fileID: 2013618125}
   - {fileID: 1001678379}
   - {fileID: 1191978529}
   - {fileID: 296878146}
   - {fileID: 1261949526}
+  - {fileID: 2013618125}
+  - {fileID: 1448895732}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -528,7 +528,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 775.3, y: 0}
-  m_SizeDelta: {x: 83.9, y: 84}
+  m_SizeDelta: {x: 176.3, y: 176.1}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &296878147
 MonoBehaviour:
@@ -606,9 +606,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
-  m_PreserveAspect: 0
+  m_Sprite: {fileID: 21300000, guid: 5d0d66b6de8fbec4daff5676546c8c7e, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -1874,7 +1874,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 431, y: 358.3}
+  m_AnchoredPosition: {x: 486.7, y: 358.3}
   m_SizeDelta: {x: 200, y: 200}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1191978530
@@ -2164,9 +2164,9 @@ MonoBehaviour:
   nextJellyfishLevel: 0
   audioManager: {fileID: 525006491}
   tankEdgeCollider: {fileID: 610010875}
-  bombPrefab: {fileID: 8247562204833211487, guid: 998946a25d209fc4a9ae7273974704e8, type: 3}
+  bombPrefab: {fileID: 8499403699662986786, guid: 998946a25d209fc4a9ae7273974704e8, type: 3}
   darkOverlay: {fileID: 2013618124}
-  bombRadius: 3
+  bombRadius: 1.5
   bombCountdownClip: {fileID: 0}
   bombExplodeClip: {fileID: 0}
 --- !u!4 &1267418756
@@ -2360,8 +2360,8 @@ MonoBehaviour:
   maxX: 296
   dropperY: 444.7
   spawnPoint: {fileID: 568233137}
-  dropCooldownSeconds: 0.5
-  bombPrefab: {fileID: 8247562204833211487, guid: 998946a25d209fc4a9ae7273974704e8, type: 3}
+  dropCooldownSeconds: 2
+  bombPrefab: {fileID: 8499403699662986786, guid: 998946a25d209fc4a9ae7273974704e8, type: 3}
 --- !u!1 &1463038200
 GameObject:
   m_ObjectHideFlags: 0

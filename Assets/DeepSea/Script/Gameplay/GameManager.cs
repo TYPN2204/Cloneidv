@@ -87,11 +87,7 @@ public class DeepSeaGameManager : MonoBehaviour
         if (darkOverlay)
         {
             darkOverlay.SetActive(IsBombMode);
-            if (IsBombMode)
-            {
-                // Đẩy nền tối xuống đáy để Dropper nổi lên trên
-                darkOverlay.transform.SetAsFirstSibling();
-            }
+            if (IsBombMode) darkOverlay.transform.SetAsFirstSibling();
         }
     }
 
@@ -100,50 +96,31 @@ public class DeepSeaGameManager : MonoBehaviour
         IsBombMode = false;
         if (darkOverlay) darkOverlay.SetActive(false);
 
+        // Spawn Bom
         GameObject bomb = Instantiate(bombPrefab, worldPosition, Quaternion.identity);
         
-        // Scale bom nhỏ lại (0.4f) để không quá to
-        bomb.transform.localScale = Vector3.one * 0.4f; 
+        // Scale theo Prefab gốc
+        bomb.transform.localScale = bombPrefab.transform.localScale;
 
-        StartCoroutine(BombRoutine(bomb));
+        // Gắn/Lấy Controller và cài đặt
+        BombController bc = bomb.GetComponent<BombController>();
+        if (bc == null) bc = bomb.AddComponent<BombController>();
+
+        // Truyền thông số sang cho Bom tự xử lý
+        bc.Initialize(bombRadius, bombCountdownClip);
+        
+        // Đăng ký sự kiện nổ để xử lý âm thanh và xóa sứa
+        bc.OnExplode = HandleBombExplosion;
     }
 
-    IEnumerator BombRoutine(GameObject bomb)
+    // Hàm callback khi bom nổ
+    void HandleBombExplosion(Vector3 center, float radius)
     {
-        if (audioManager != null && bombCountdownClip != null)
-            audioManager.GetComponent<AudioSource>().PlayOneShot(bombCountdownClip);
-
-        // Chờ 3 giây
-        yield return new WaitForSeconds(3.0f);
-
-        if (bomb != null)
-        {
-            StartCoroutine(ExplodeSequence(bomb));
-        }
-    }
-
-    IEnumerator ExplodeSequence(GameObject bomb)
-    {
-        Vector3 center = bomb.transform.position;
-        
-        // 1. Bom thu nhỏ dần về 0 (trong 0.2s)
-        bomb.transform.DOScale(Vector3.zero, 0.2f).SetEase(Ease.InBack);
-        
         if (audioManager != null && bombExplodeClip != null)
             audioManager.GetComponent<AudioSource>().PlayOneShot(bombExplodeClip);
-        
-        Destroy(bomb, 0.25f);
 
-        // 2. Chờ 0.5 giây sau khi bom bắt đầu thu nhỏ
-        yield return new WaitForSeconds(0.5f);
-
-        // 3. Kích hoạt sứa biến mất
-        TriggerJellyVanish(center);
-    }
-
-    void TriggerJellyVanish(Vector3 center)
-    {
-        Collider2D[] hits = Physics2D.OverlapCircleAll(center, bombRadius);
+        // Tìm và hủy sứa
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, radius);
         foreach (var hit in hits)
         {
             if (hit == null) continue;
@@ -186,7 +163,6 @@ public class DeepSeaGameManager : MonoBehaviour
         GameObject prefab = jellyfishPrefabs[jellyLevel];
         if (prefab == null) return null;
 
-        // Lấy Scale chuẩn từ Prefab
         Vector3 targetScale = prefab.transform.localScale;
 
         GameObject instance = Instantiate(prefab, worldPosition, Quaternion.identity);
@@ -195,22 +171,17 @@ public class DeepSeaGameManager : MonoBehaviour
 
         if (isMergeSpawn)
         {
-            // Bắt đầu từ 0 -> Tween lên Scale chuẩn
             instance.transform.localScale = Vector3.zero;
-
             Rigidbody2D rb = instance.GetComponent<Rigidbody2D>();
             if (rb != null)
             {
                 rb.isKinematic = false;
                 rb.velocity = Vector2.zero;
             }
-
-            // Gọi PlaySpawnAnimation bên Jellyfish với Scale chuẩn
             if (jelly != null) jelly.PlaySpawnAnimation(targetScale);
         }
         else
         {
-            // Set scale chuẩn ngay lập tức nếu thả thường
             instance.transform.localScale = targetScale;
             ClampPositionInsideTank(instance);
         }
@@ -223,14 +194,11 @@ public class DeepSeaGameManager : MonoBehaviour
         if (keepTarget == null || mover == null) return;
         
         int newLevel = Mathf.Clamp(keepTarget.jellyLevel + 1, 0, jellyfishPrefabs.Length - 1);
-        
-        // Lấy Scale chuẩn của cấp tiếp theo
         Vector3 nextScale = Vector3.one;
         if (newLevel < jellyfishPrefabs.Length) 
             nextScale = jellyfishPrefabs[newLevel].transform.localScale;
 
         keepTarget.StartMergeAsTarget(mover, newLevel, nextScale);
-
         UpdateScore((newLevel + 1) * 10);
     }
 
@@ -284,9 +252,9 @@ public class DeepSeaGameManager : MonoBehaviour
         foreach (var b in bombs) Destroy(b);
     }
 
-    public void TriggerGameOver()
-    {
-        if (audioManager != null) audioManager.PlayMenuMusic();
+    public void TriggerGameOver() 
+    { 
+        if(audioManager) audioManager.PlayMenuMusic();
         DeepSeaGameOverManager gom = FindObjectOfType<DeepSeaGameOverManager>();
         if (gom != null) gom.ShowGameOver(currentScore);
         currentScore = 0;
