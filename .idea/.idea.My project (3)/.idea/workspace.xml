@@ -5,13 +5,7 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="856aa5d3-9434-4f7f-a96c-05dcba2cc479" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.My project (3)/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Prefab/Bomb.prefab" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Prefab/Bomb.prefab" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/BombItem.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/BombItem.cs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/DropperController.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/DropperController.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/GameManager.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/GameManager.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/Jellyfish.cs" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea/Script/Gameplay/Jellyfish.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/DeepSea_Scene/DeepSea.unity" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/DeepSea_Scene/DeepSea.unity" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -106,7 +100,7 @@
       <updated>1762921096367</updated>
       <workItem from="1762921097098" duration="652000" />
       <workItem from="1763136958625" duration="387000" />
-      <workItem from="1766264044622" duration="12862000" />
+      <workItem from="1766264044622" duration="13462000" />
     </task>
     <servers />
   </component>

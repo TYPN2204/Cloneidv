@@ -190,7 +190,6 @@ public class DropperController : MonoBehaviour
         UpdateNextPreview();
     }
 
-    // --- NEXT PREVIEW: POP & BOUNCE ---
     void UpdateNextPreview()
     {
         if (nextJellyfishImage == null) return;
@@ -201,11 +200,13 @@ public class DropperController : MonoBehaviour
             nextJellyfishImage.sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
             nextJellyfishImage.SetNativeSize();
 
-            // target scale dựa trên prefab (preview nhỏ hơn thực tế)
-            Vector3 targetScale = prefab.transform.localScale * 0.7f;
+            // 1. Xóa bỏ nhân 0.7f để lấy đúng kích thước gốc
+            Vector3 targetScale = prefab.transform.localScale; 
 
-            // start slightly larger then bounce to targetScale
-            nextJellyfishImage.transform.localScale = targetScale * 1.25f;
+            // 2. Set bắt đầu từ 0 (Vector3.zero) thay vì targetScale * 1.25f
+            nextJellyfishImage.transform.localScale = Vector3.zero;
+        
+            // 3. Tween lên targetScale
             nextJellyfishImage.transform.DOScale(targetScale, 0.45f).SetEase(Ease.OutBack);
         }
     }
